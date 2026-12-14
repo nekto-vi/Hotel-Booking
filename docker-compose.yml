@@ -14,6 +14,9 @@ services:
       retries: 12
 
   backend:
+    env_file:
+      - path: ./backend/.env
+        required: false
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -23,11 +26,6 @@ services:
       NODE_ENV: production
       PORT: "3001"
       FRONTEND_URL: "${FRONTEND_URL:-http://localhost:${FRONTEND_HOST_PORT:-8989}}"
-      SMTP_HOST: "${SMTP_HOST:-}"
-      SMTP_PORT: "${SMTP_PORT:-587}"
-      SMTP_USER: "${SMTP_USER:-}"
-      SMTP_PASS: "${SMTP_PASS:-}"
-      SMTP_FROM: "${SMTP_FROM:-}"
     ports:
       - "${BACKEND_HOST_PORT:-3101}:3001"
     depends_on:
