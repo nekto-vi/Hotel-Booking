@@ -2,6 +2,18 @@
 
 Учебный проект для бронирования гостиничных номеров. Backend написан на NestJS, данные хранятся в PostgreSQL через Prisma, frontend — на Next.js.
 
+## Запуск всего проекта через Docker
+
+Из корневой папки проекта выполни:
+
+```bash
+docker compose up --build
+```
+
+Docker запустит PostgreSQL, backend и frontend, применит миграции и добавит тестовые данные. Сайт будет доступен на `http://localhost:3100`, backend — на `http://localhost:3101`. Порты можно изменить в корневом `.env`, используя `.env.docker.example` как образец. Для остановки нажми `Ctrl+C` или выполни `docker compose down`; данные PostgreSQL сохраняются в Docker volume.
+
+Чтобы включить отправку кодов по email, скопируй `.env.docker.example` в `.env` в корне проекта и заполни SMTP-переменные. Эти локальные настройки не используются при обычном запуске через Render.
+
 ## Запуск
 
 ### Backend
