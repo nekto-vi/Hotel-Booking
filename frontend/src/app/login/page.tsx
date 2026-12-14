@@ -13,6 +13,10 @@ import {
 import { useState, type FormEvent } from "react";
 import { useAuth } from "@/context/AuthContext";
 
+const PENDING_LOGIN_EMAIL_KEY = "hotel-booking-pending-login-email";
+const PENDING_REGISTRATION_EMAIL_KEY =
+  "hotel-booking-pending-registration-email";
+
 export default function LoginPage() {
   const { login } = useAuth();
   const router = useRouter();
@@ -28,8 +32,19 @@ export default function LoginPage() {
     setIsSubmitting(true);
 
     try {
-      await login({ email, password });
-      router.push("/");
+      const result = await login({ email, password });
+      if (result.emailVerificationRequired) {
+        window.sessionStorage.setItem(
+          PENDING_REGISTRATION_EMAIL_KEY,
+          result.email,
+        );
+        window.sessionStorage.removeItem(PENDING_LOGIN_EMAIL_KEY);
+        router.push("/register/verify");
+      } else {
+        window.sessionStorage.setItem(PENDING_LOGIN_EMAIL_KEY, result.email);
+        window.sessionStorage.removeItem(PENDING_REGISTRATION_EMAIL_KEY);
+        router.push("/login/verify");
+      }
     } catch (submissionError) {
       setError(
         submissionError instanceof Error

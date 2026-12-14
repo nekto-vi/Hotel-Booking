@@ -39,15 +39,22 @@ enum BookingMealPlan {
 }
 
 model User {
-  id           Int       @id @default(autoincrement())
-  email        String    @unique
-  passwordHash String    @map("password_hash")
-  firstName    String    @map("first_name")
-  lastName     String    @map("last_name")
-  phone        String
-  role         Role      @default(CLIENT)
-  createdAt    DateTime  @default(now()) @map("created_at")
-  bookings     Booking[]
+  id                         Int       @id @default(autoincrement())
+  email                      String    @unique
+  passwordHash               String    @map("password_hash")
+  firstName                  String    @map("first_name")
+  lastName                   String    @map("last_name")
+  phone                      String
+  role                       Role      @default(CLIENT)
+  createdAt                  DateTime  @default(now()) @map("created_at")
+  emailVerified              Boolean   @default(false) @map("email_verified")
+  emailVerificationTokenHash String?   @unique @map("email_verification_token_hash")
+  emailVerificationExpiresAt DateTime? @map("email_verification_expires_at")
+  loginCodeHash              String?   @map("login_code_hash")
+  loginCodeExpiresAt         DateTime? @map("login_code_expires_at")
+  loginCodeAttempts          Int       @default(0) @map("login_code_attempts")
+  loginCodeSentAt            DateTime? @map("login_code_sent_at")
+  bookings                   Booking[]
 
   @@map("users")
 }

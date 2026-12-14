@@ -5,6 +5,7 @@ import { JwtAuthGuard } from './jwt-auth.guard';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import { VerifyLoginDto } from './dto/verify-login.dto';
 import type { JwtPayload } from './interfaces/jwt-payload.interface';
 
 @Controller('auth')
@@ -19,6 +20,16 @@ export class AuthController {
   @Post('login')
   login(@Body() dto: LoginDto) {
     return this.authService.login(dto);
+  }
+
+  @Post('verify-registration')
+  verifyRegistration(@Body() dto: VerifyLoginDto) {
+    return this.authService.verifyRegistration(dto);
+  }
+
+  @Post('verify-login')
+  verifyLogin(@Body() dto: VerifyLoginDto) {
+    return this.authService.verifyLogin(dto);
   }
 
   @UseGuards(JwtAuthGuard)

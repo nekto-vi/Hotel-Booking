@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   Check,
@@ -14,7 +13,12 @@ import {
   UserRound,
 } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+
+const PENDING_REGISTRATION_EMAIL_KEY =
+  "hotel-booking-pending-registration-email";
+const PENDING_LOGIN_EMAIL_KEY = "hotel-booking-pending-login-email";
 
 export default function RegisterPage() {
   const { register } = useAuth();
@@ -35,7 +39,12 @@ export default function RegisterPage() {
 
     try {
       await register({ firstName, lastName, email, phone, password });
-      router.push("/");
+      window.sessionStorage.setItem(
+        PENDING_REGISTRATION_EMAIL_KEY,
+        email.trim().toLowerCase(),
+      );
+      window.sessionStorage.removeItem(PENDING_LOGIN_EMAIL_KEY);
+      router.push("/register/verify");
     } catch (submissionError) {
       setError(
         submissionError instanceof Error

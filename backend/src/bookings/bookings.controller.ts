@@ -6,6 +6,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { Role } from '@prisma/client';
@@ -16,6 +17,7 @@ import { RolesGuard } from '../auth/roles.guard';
 import type { JwtPayload } from '../auth/interfaces/jwt-payload.interface';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { UpdateBookingStatusDto } from './dto/update-booking-status.dto';
+import { BookingAnalyticsQueryDto } from './dto/booking-analytics-query.dto';
 import { BookingsService } from './bookings.service';
 
 @Controller('bookings')
@@ -49,6 +51,13 @@ export class BookingsController {
   @Roles(Role.ADMIN)
   getAllBookings() {
     return this.bookingsService.getAllBookings();
+  }
+
+  @Get('admin/analytics')
+  @UseGuards(RolesGuard)
+  @Roles(Role.ADMIN)
+  getAnalytics(@Query() query: BookingAnalyticsQueryDto) {
+    return this.bookingsService.getAnalytics(query);
   }
 
   @Patch('admin/:id/status')

@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
+  BarChart3,
   BedDouble,
   CalendarDays,
   Check,
@@ -12,6 +13,7 @@ import {
   Mail,
   Plus,
   RefreshCw,
+  Search,
   Shield,
   Trash2,
   Upload,
@@ -22,6 +24,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ChangeEvent,
@@ -31,16 +34,22 @@ import {
 } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/api";
+import AnalyticsTab from "@/components/admin/AnalyticsTab";
 import {
   notifyHotelDataChanged,
   subscribeToHotelDataChanges,
 } from "@/lib/data-events";
 
-type TabId = "bookings" | "users" | "rooms";
+type TabId = "bookings" | "users" | "rooms" | "analytics";
+type DataTabId = Exclude<TabId, "analytics">;
 type BookingStatus = "CONFIRMED" | "CHECKED_IN" | "CHECKED_OUT" | "CANCELLED";
 type EditableStatus = Exclude<BookingStatus, "CONFIRMED">;
 type BedType = "DOUBLE_BED" | "TWO_SINGLE_BEDS" | "THREE_SINGLE_BEDS";
 type MealPlan = "BREAKFAST_INCLUDED" | "NO_MEALS" | "ALL_INCLUSIVE";
+type BookingSort = "date-desc" | "date-asc" | "total-asc" | "total-desc";
+type UserSort = "name-asc" | "name-desc" | "newest" | "bookings-desc";
+type RoomSort =
+  "number-asc" | "number-desc" | "price-asc" | "price-desc" | "capacity-desc";
 
 interface Category {
   id: number;
@@ -75,7 +84,6 @@ interface Booking {
   checkOut: string;
   totalPrice: number | string;
   status: BookingStatus;
-  comment?: string | null;
   user: {
     id: number;
     firstName: string;
@@ -178,6 +186,7 @@ const tabs: Array<{ id: TabId; label: string; icon: typeof CalendarDays }> = [
   { id: "bookings", label: "Бронирования", icon: CalendarDays },
   { id: "users", label: "Пользователи", icon: UsersRound },
   { id: "rooms", label: "Номера", icon: BedDouble },
+  { id: "analytics", label: "Аналитика", icon: BarChart3 },
 ];
 
 function isEditableStatus(value: string): value is EditableStatus {
@@ -201,6 +210,21 @@ function formatMoney(value: number | string) {
     currency: "BYN",
     maximumFractionDigits: 2,
   }).format(Number(value));
+}
+
+function matchesSearch(
+  query: string,
+  ...values: Array<string | number | null | undefined>
+) {
+  const normalizedQuery = query.trim().toLocaleLowerCase("ru-RU");
+  return (
+    !normalizedQuery ||
+    values.some((value) =>
+      String(value ?? "")
+        .toLocaleLowerCase("ru-RU")
+        .includes(normalizedQuery),
+    )
+  );
 }
 
 function getLocalDateOffset(offset: number) {
@@ -299,6 +323,61 @@ function EmptyState({
   );
 }
 
+function RecordControls<T extends string>({
+  searchTerm,
+  searchPlaceholder,
+  onSearchChange,
+  sortBy,
+  sortOptions,
+  onSortChange,
+}: {
+  searchTerm: string;
+  searchPlaceholder: string;
+  onSearchChange: (value: string) => void;
+  sortBy: T;
+  sortOptions: Array<{ value: T; label: string }>;
+  onSortChange: (value: T) => void;
+}) {
+  return (
+    <div className="grid gap-3 border-b border-slate-100 p-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:px-6">
+      <label className="relative block">
+        <span className="sr-only">{searchPlaceholder}</span>
+        <Search
+          aria-hidden="true"
+          size={16}
+          className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+        />
+        <input
+          type="search"
+          value={searchTerm}
+          onChange={(event) => onSearchChange(event.target.value)}
+          placeholder={searchPlaceholder}
+          className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-amber-500 focus:ring-4 focus:ring-amber-500/10"
+        />
+      </label>
+      <label className="flex items-center gap-2 text-sm text-slate-500">
+        <span className="shrink-0">Сортировка</span>
+        <select
+          value={sortBy}
+          onChange={(event) => {
+            const option = sortOptions.find(
+              ({ value }) => value === event.target.value,
+            );
+            if (option) onSortChange(option.value);
+          }}
+          className="h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-amber-500 focus:ring-4 focus:ring-amber-500/10 sm:w-52 sm:flex-none"
+        >
+          {sortOptions.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+  );
+}
+
 export default function AdminPage() {
   const { user, isAdmin, isLoading: isAuthLoading } = useAuth();
   const router = useRouter();
@@ -309,7 +388,7 @@ export default function AdminPage() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [amenities, setAmenities] = useState<Amenity[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [loadedTabs, setLoadedTabs] = useState<TabId[]>([]);
+  const [loadedTabs, setLoadedTabs] = useState<DataTabId[]>([]);
   const [pageError, setPageError] = useState("");
   const [updatingBookingId, setUpdatingBookingId] = useState<number | null>(
     null,
@@ -320,9 +399,15 @@ export default function AdminPage() {
   const [isSavingRoom, setIsSavingRoom] = useState(false);
   const [deletingRoomId, setDeletingRoomId] = useState<number | null>(null);
   const [updatingRoleId, setUpdatingRoleId] = useState<number | null>(null);
+  const [bookingSearch, setBookingSearch] = useState("");
+  const [bookingSort, setBookingSort] = useState<BookingSort>("date-desc");
+  const [userSearch, setUserSearch] = useState("");
+  const [userSort, setUserSort] = useState<UserSort>("newest");
+  const [roomSearch, setRoomSearch] = useState("");
+  const [roomSort, setRoomSort] = useState<RoomSort>("number-asc");
 
   const loadTab = useCallback(
-    async (tab: TabId, force = false) => {
+    async (tab: DataTabId, force = false) => {
       if (!user || !isAdmin || (!force && loadedTabs.includes(tab))) return;
       setIsLoading(true);
       setPageError("");
@@ -331,7 +416,7 @@ export default function AdminPage() {
           setBookings(await apiGet<Booking[]>("/bookings/admin"));
         } else if (tab === "users") {
           setUsers(await apiGet<User[]>("/users"));
-        } else {
+        } else if (tab === "rooms") {
           const today = getLocalDateOffset(0);
           const tomorrow = getLocalDateOffset(1);
           const [roomList, categoryList, amenityList] = await Promise.all([
@@ -391,7 +476,8 @@ export default function AdminPage() {
 
   function chooseTab(tab: TabId) {
     setActiveTab(tab);
-    void loadTab(tab);
+    setPageError("");
+    if (tab !== "analytics") void loadTab(tab);
   }
 
   async function updateBookingStatus(
@@ -513,6 +599,107 @@ export default function AdminPage() {
     }
   }
 
+  const confirmedCount = bookings.filter(
+    (booking) => booking.status === "CONFIRMED",
+  ).length;
+  const checkedInCount = bookings.filter(
+    (booking) => booking.status === "CHECKED_IN",
+  ).length;
+  const visibleBookings = useMemo(() => {
+    const result = bookings.filter((booking) =>
+      matchesSearch(
+        bookingSearch,
+        booking.id,
+        booking.user.firstName,
+        booking.user.lastName,
+        booking.user.email,
+        booking.user.phone,
+        booking.room.roomNumber,
+        booking.room.category.name,
+        statusDetails[booking.status].label,
+      ),
+    );
+
+    return result.sort((first, second) => {
+      switch (bookingSort) {
+        case "date-asc":
+          return first.checkIn.localeCompare(second.checkIn);
+        case "total-asc":
+          return Number(first.totalPrice) - Number(second.totalPrice);
+        case "total-desc":
+          return Number(second.totalPrice) - Number(first.totalPrice);
+        default:
+          return second.checkIn.localeCompare(first.checkIn);
+      }
+    });
+  }, [bookingSearch, bookingSort, bookings]);
+  const visibleUsers = useMemo(() => {
+    const result = users.filter((guest) =>
+      matchesSearch(
+        userSearch,
+        guest.id,
+        guest.firstName,
+        guest.lastName,
+        guest.email,
+        guest.phone,
+        guest.role === "ADMIN" ? "Администратор" : "Клиент",
+      ),
+    );
+    const collator = new Intl.Collator("ru-RU", {
+      sensitivity: "base",
+      numeric: true,
+    });
+
+    return result.sort((first, second) => {
+      switch (userSort) {
+        case "name-asc":
+          return collator.compare(
+            `${first.lastName} ${first.firstName}`,
+            `${second.lastName} ${second.firstName}`,
+          );
+        case "name-desc":
+          return collator.compare(
+            `${second.lastName} ${second.firstName}`,
+            `${first.lastName} ${first.firstName}`,
+          );
+        case "bookings-desc":
+          return second.bookings.length - first.bookings.length;
+        default:
+          return second.createdAt.localeCompare(first.createdAt);
+      }
+    });
+  }, [userSearch, userSort, users]);
+  const visibleRooms = useMemo(() => {
+    const result = rooms.filter((room) =>
+      matchesSearch(
+        roomSearch,
+        room.roomNumber,
+        room.category.name,
+        room.capacity,
+        ...room.amenities.map(({ amenity }) => amenity.name),
+      ),
+    );
+    const collator = new Intl.Collator("ru-RU", {
+      sensitivity: "base",
+      numeric: true,
+    });
+
+    return result.sort((first, second) => {
+      switch (roomSort) {
+        case "number-desc":
+          return collator.compare(second.roomNumber, first.roomNumber);
+        case "price-asc":
+          return Number(first.pricePerNight) - Number(second.pricePerNight);
+        case "price-desc":
+          return Number(second.pricePerNight) - Number(first.pricePerNight);
+        case "capacity-desc":
+          return second.capacity - first.capacity;
+        default:
+          return collator.compare(first.roomNumber, second.roomNumber);
+      }
+    });
+  }, [roomSearch, roomSort, rooms]);
+
   if (isAuthLoading || !user || !isAdmin) {
     return (
       <main className="flex flex-1 items-center justify-center bg-[#f7f6f2]">
@@ -523,13 +710,6 @@ export default function AdminPage() {
       </main>
     );
   }
-
-  const confirmedCount = bookings.filter(
-    (booking) => booking.status === "CONFIRMED",
-  ).length;
-  const checkedInCount = bookings.filter(
-    (booking) => booking.status === "CHECKED_IN",
-  ).length;
 
   return (
     <main className="flex-1 bg-[#f7f6f2]">
@@ -590,7 +770,7 @@ export default function AdminPage() {
           ))}
         </div>
 
-        {pageError && (
+        {pageError && activeTab !== "analytics" && (
           <div
             role="alert"
             className="mb-5 flex items-start justify-between gap-4 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-700"
@@ -618,11 +798,24 @@ export default function AdminPage() {
               />
             }
           >
+            <RecordControls
+              searchTerm={bookingSearch}
+              searchPlaceholder="Имя, email, номер комнаты или статус"
+              onSearchChange={setBookingSearch}
+              sortBy={bookingSort}
+              onSortChange={setBookingSort}
+              sortOptions={[
+                { value: "date-desc", label: "Заезд: сначала ближайшие" },
+                { value: "date-asc", label: "Заезд: сначала поздние" },
+                { value: "total-asc", label: "Сумма: по возрастанию" },
+                { value: "total-desc", label: "Сумма: по убыванию" },
+              ]}
+            />
             {isLoading ? (
               <LoadingRows />
-            ) : bookings.length ? (
+            ) : bookings.length && visibleBookings.length ? (
               <div className="divide-y divide-slate-100">
-                {bookings.map((booking) => (
+                {visibleBookings.map((booking) => (
                   <article
                     key={booking.id}
                     className="grid items-center gap-4 px-5 py-5 transition hover:bg-slate-50/60 sm:px-6 md:grid-cols-6"
@@ -641,12 +834,6 @@ export default function AdminPage() {
                       <p className="mt-1 text-xs text-slate-500">
                         {booking.user.phone}
                       </p>
-                      {booking.comment && (
-                        <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900">
-                          <span className="font-semibold">Пожелание: </span>
-                          {booking.comment}
-                        </p>
-                      )}
                     </div>
                     <div>
                       <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
@@ -688,6 +875,12 @@ export default function AdminPage() {
                   </article>
                 ))}
               </div>
+            ) : bookings.length ? (
+              <EmptyState
+                icon={CalendarDays}
+                title="Бронирования не найдены"
+                description="Измените поисковый запрос и попробуйте снова."
+              />
             ) : (
               <EmptyState
                 icon={CalendarDays}
@@ -709,11 +902,24 @@ export default function AdminPage() {
               />
             }
           >
+            <RecordControls
+              searchTerm={userSearch}
+              searchPlaceholder="Имя, email или телефон"
+              onSearchChange={setUserSearch}
+              sortBy={userSort}
+              onSortChange={setUserSort}
+              sortOptions={[
+                { value: "newest", label: "Сначала новые" },
+                { value: "name-asc", label: "Имя: А—Я" },
+                { value: "name-desc", label: "Имя: Я—А" },
+                { value: "bookings-desc", label: "По числу бронирований" },
+              ]}
+            />
             {isLoading ? (
               <LoadingRows />
-            ) : users.length ? (
+            ) : users.length && visibleUsers.length ? (
               <div className="divide-y divide-slate-100">
-                {users.map((guest) => (
+                {visibleUsers.map((guest) => (
                   <article
                     key={guest.id}
                     className="grid gap-5 px-5 py-5 sm:px-6 lg:grid-cols-[0.85fr_1.15fr]"
@@ -759,6 +965,12 @@ export default function AdminPage() {
                               <RefreshCw size={13} className="animate-spin" />
                             ) : guest.role === "CLIENT" ? (
                               <Shield size={13} />
+                            ) : users.length ? (
+                              <EmptyState
+                                icon={UsersRound}
+                                title="Пользователи не найдены"
+                                description="Измените поисковый запрос и попробуйте снова."
+                              />
                             ) : (
                               <UserRound size={13} />
                             )}
@@ -846,9 +1058,23 @@ export default function AdminPage() {
               </div>
             }
           >
+            <RecordControls
+              searchTerm={roomSearch}
+              searchPlaceholder="Номер, категория или удобство"
+              onSearchChange={setRoomSearch}
+              sortBy={roomSort}
+              onSortChange={setRoomSort}
+              sortOptions={[
+                { value: "number-asc", label: "Номер: по возрастанию" },
+                { value: "number-desc", label: "Номер: по убыванию" },
+                { value: "price-asc", label: "Цена: по возрастанию" },
+                { value: "price-desc", label: "Цена: по убыванию" },
+                { value: "capacity-desc", label: "Вместимость: по убыванию" },
+              ]}
+            />
             {isLoading ? (
               <LoadingRows />
-            ) : rooms.length ? (
+            ) : rooms.length && visibleRooms.length ? (
               <>
                 <div className="hidden overflow-x-auto md:block">
                   <table className="w-full min-w-[800px] border-collapse text-left">
@@ -863,7 +1089,7 @@ export default function AdminPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {rooms.map((room) => (
+                      {visibleRooms.map((room) => (
                         <tr
                           key={room.id}
                           className="transition hover:bg-slate-50/70"
@@ -911,7 +1137,7 @@ export default function AdminPage() {
                   </table>
                 </div>
                 <div className="divide-y divide-slate-100 md:hidden">
-                  {rooms.map((room) => (
+                  {visibleRooms.map((room) => (
                     <article key={room.id} className="p-5">
                       <div className="flex items-start justify-between gap-3">
                         <div>
@@ -956,6 +1182,12 @@ export default function AdminPage() {
                   ))}
                 </div>
               </>
+            ) : rooms.length ? (
+              <EmptyState
+                icon={DoorOpen}
+                title="Номера не найдены"
+                description="Измените поисковый запрос и попробуйте снова."
+              />
             ) : (
               <EmptyState
                 icon={DoorOpen}
@@ -965,6 +1197,8 @@ export default function AdminPage() {
             )}
           </Panel>
         )}
+
+        {activeTab === "analytics" && <AnalyticsTab />}
       </section>
 
       {isRoomModalOpen && (

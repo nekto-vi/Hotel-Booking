@@ -44,7 +44,11 @@ interface AuthContextValue {
   accounts: SavedAccount[];
   isAdmin: boolean;
   isLoading: boolean;
-  login: (input: LoginInput) => Promise<void>;
+  login: (
+    input: LoginInput,
+  ) => Promise<{ email: string; emailVerificationRequired: boolean }>;
+  verifyRegistration: (input: { email: string; code: string }) => Promise<void>;
+  verifyLogin: (input: { email: string; code: string }) => Promise<void>;
   register: (input: RegisterInput) => Promise<void>;
   logout: () => void;
   switchAccount: (account: SavedAccount) => Promise<void>;
@@ -172,23 +176,59 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(
     async (input: LoginInput) => {
-      const result = await apiPost<{ access_token: string }>(
-        "/auth/login",
-        input,
-        { authenticated: false },
-      );
-      window.localStorage.setItem(TOKEN_STORAGE_KEY, result.access_token);
-      setToken(result.access_token);
+      const result = await apiPost<{
+        message: string;
+        emailVerificationRequired: boolean;
+      }>("/auth/login", input, {
+        authenticated: false,
+      });
+      return {
+        email: input.email.trim().toLowerCase(),
+        emailVerificationRequired: result.emailVerificationRequired,
+      };
+    },
+    [],
+  );
+
+  const establishSession = useCallback(
+    async (accessToken: string) => {
+      window.localStorage.setItem(TOKEN_STORAGE_KEY, accessToken);
+      setToken(accessToken);
 
       try {
         await refreshUser();
       } catch (error) {
         window.localStorage.removeItem(TOKEN_STORAGE_KEY);
         setToken(null);
+        setUser(null);
         throw error;
       }
     },
     [refreshUser],
+  );
+
+  const verifyRegistration = useCallback(
+    async (input: { email: string; code: string }) => {
+      const result = await apiPost<{ access_token: string }>(
+        "/auth/verify-registration",
+        input,
+        { authenticated: false },
+      );
+      await establishSession(result.access_token);
+    },
+    [establishSession],
+  );
+
+  const verifyLogin = useCallback(
+    async (input: { email: string; code: string }) => {
+      const result = await apiPost<{ access_token: string }>(
+        "/auth/verify-login",
+        input,
+        { authenticated: false },
+      );
+      await establishSession(result.access_token);
+    },
+    [establishSession],
   );
 
   const removeAccount = useCallback((accountToken: string) => {
@@ -230,15 +270,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }, []);
 
-  const register = useCallback(
-    async (input: RegisterInput) => {
-      await apiPost<AuthUser>("/auth/register", input, {
-        authenticated: false,
-      });
-      await login({ email: input.email, password: input.password });
-    },
-    [login],
-  );
+  const register = useCallback(async (input: RegisterInput) => {
+    await apiPost<{ message: string }>("/auth/register", input, {
+      authenticated: false,
+    });
+  }, []);
 
   const value = useMemo(
     () => ({
@@ -248,6 +284,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAdmin: user?.role === "ADMIN",
       isLoading,
       login,
+      verifyRegistration,
+      verifyLogin,
       register,
       logout,
       switchAccount,
@@ -261,6 +299,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       accounts,
       isLoading,
       login,
+      verifyRegistration,
+      verifyLogin,
       register,
       logout,
       switchAccount,

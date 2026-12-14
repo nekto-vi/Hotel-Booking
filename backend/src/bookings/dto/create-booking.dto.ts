@@ -6,8 +6,6 @@ import {
   IsInt,
   IsNumber,
   IsOptional,
-  IsString,
-  MaxLength,
   Min,
 } from 'class-validator';
 
@@ -38,9 +36,4 @@ export class CreateBookingDto {
   @IsNumber({ allowNaN: false, allowInfinity: false })
   @Min(0)
   totalPrice?: number;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(1000)
-  comment?: string;
 }

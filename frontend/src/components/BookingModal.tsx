@@ -165,7 +165,6 @@ export default function BookingModal({
   );
   const [mealPlan, setMealPlan] = useState<MealPlan>("NO_MEALS");
   const [mealGuests, setMealGuests] = useState(1);
-  const [comment, setComment] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [booking, setBooking] = useState<BookingResponse | null>(null);
@@ -208,7 +207,6 @@ export default function BookingModal({
         mealPlan,
         mealGuests,
         totalPrice,
-        comment: comment.trim() || undefined,
       });
       setBooking(result);
       notifyHotelDataChanged();
@@ -536,23 +534,6 @@ export default function BookingModal({
                   </div>
                 </div>
               </section>
-
-              <label className="block">
-                <span className="mb-2 block text-sm font-semibold text-slate-900">
-                  Пожелания к заезду
-                </span>
-                <textarea
-                  value={comment}
-                  onChange={(event) => setComment(event.target.value)}
-                  maxLength={1000}
-                  rows={3}
-                  placeholder="Например, поздний заезд или детская кроватка"
-                  className="w-full resize-y rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-amber-500 focus:ring-4 focus:ring-amber-500/10"
-                />
-                <span className="mt-1 block text-right text-xs text-slate-400">
-                  {comment.length}/1000
-                </span>
-              </label>
 
               {error && (
                 <p

@@ -61,6 +61,15 @@ interface RoomFilters {
   categoryId?: string;
 }
 
+type RoomSort = "number-asc" | "number-desc" | "price-asc" | "price-desc";
+
+const roomSortOptions: Array<{ value: RoomSort; label: string }> = [
+  { value: "number-asc", label: "Номер: по возрастанию" },
+  { value: "number-desc", label: "Номер: по убыванию" },
+  { value: "price-asc", label: "Цена: по возрастанию" },
+  { value: "price-desc", label: "Цена: по убыванию" },
+];
+
 const amenityIcons: Record<string, typeof Wifi> = {
   wifi: Wifi,
   internet: Wifi,
@@ -310,6 +319,8 @@ export default function Home() {
   const [today, setToday] = useState("");
   const [capacity, setCapacity] = useState("");
   const [categoryId, setCategoryId] = useState("");
+  const [roomSearch, setRoomSearch] = useState("");
+  const [roomSort, setRoomSort] = useState<RoomSort>("number-asc");
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
   const [selectedRoom, setSelectedRoom] = useState<Room | null>(null);
@@ -385,13 +396,41 @@ export default function Home() {
     [loadRooms],
   );
 
+  const visibleRooms = useMemo(() => {
+    const query = roomSearch.trim().toLocaleLowerCase("ru-RU");
+    const result = rooms.filter((room) =>
+      [
+        room.roomNumber,
+        room.category.name,
+        ...room.amenities.map(({ amenity }) => amenity.name),
+      ].some((value) => value.toLocaleLowerCase("ru-RU").includes(query)),
+    );
+    const collator = new Intl.Collator("ru-RU", {
+      sensitivity: "base",
+      numeric: true,
+    });
+
+    return result.sort((first, second) => {
+      switch (roomSort) {
+        case "number-desc":
+          return collator.compare(second.roomNumber, first.roomNumber);
+        case "price-asc":
+          return Number(first.pricePerNight) - Number(second.pricePerNight);
+        case "price-desc":
+          return Number(second.pricePerNight) - Number(first.pricePerNight);
+        default:
+          return collator.compare(first.roomNumber, second.roomNumber);
+      }
+    });
+  }, [roomSearch, roomSort, rooms]);
+
   const availableCount = useMemo(
     () =>
-      rooms.filter(
+      visibleRooms.filter(
         (room) =>
           room.isAvailable && !(dateFilterApplied && room.isBookedForDates),
       ).length,
-    [dateFilterApplied, rooms],
+    [dateFilterApplied, visibleRooms],
   );
 
   function handleSearch(event: FormEvent<HTMLFormElement>) {
@@ -414,6 +453,7 @@ export default function Home() {
     setCheckOut("");
     setCapacity("");
     setCategoryId("");
+    setRoomSearch("");
     setError("");
     activeFiltersRef.current = {};
     void loadRooms();
@@ -465,7 +505,7 @@ export default function Home() {
       >
         <form
           onSubmit={handleSearch}
-          className="grid gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_18px_50px_-24px_rgba(15,23,42,0.3)] sm:grid-cols-2 sm:p-5 lg:grid-cols-[1.15fr_1.15fr_0.8fr_1fr_auto_auto] lg:items-end lg:gap-4"
+          className="grid gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_18px_50px_-24px_rgba(15,23,42,0.3)] sm:grid-cols-2 sm:p-5 lg:grid-cols-[1.15fr_1.15fr_0.8fr_1fr_1.2fr_auto_auto] lg:items-end lg:gap-4"
         >
           <label className="block">
             <span className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">
@@ -550,6 +590,19 @@ export default function Home() {
               />
             </div>
           </label>
+          <label className="block">
+            <span className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">
+              <Search size={15} className="text-amber-700" />
+              Номер или удобство
+            </span>
+            <input
+              type="search"
+              value={roomSearch}
+              onChange={(event) => setRoomSearch(event.target.value)}
+              placeholder="Например, 101 или Wi-Fi"
+              className="h-12 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-amber-500 focus:ring-4 focus:ring-amber-500/10"
+            />
+          </label>
           <button
             type="submit"
             disabled={isLoading}
@@ -591,16 +644,37 @@ export default function Home() {
               Комфорт, которому хочется сказать «ещё одну ночь».
             </p>
           </div>
-          {!isLoading && rooms.length > 0 && (
-            <span className="rounded-full bg-white px-4 py-2 text-sm font-medium text-slate-600 ring-1 ring-slate-200">
-              {availableCount}{" "}
-              {availableCount === 1
-                ? "номер"
-                : availableCount > 1 && availableCount < 5
-                  ? "номера"
-                  : "номеров"}
-            </span>
-          )}
+          <div className="flex flex-wrap items-center gap-3">
+            {!isLoading && visibleRooms.length > 0 && (
+              <span className="rounded-full bg-white px-4 py-2 text-sm font-medium text-slate-600 ring-1 ring-slate-200">
+                {availableCount}{" "}
+                {availableCount === 1
+                  ? "номер"
+                  : availableCount > 1 && availableCount < 5
+                    ? "номера"
+                    : "номеров"}
+              </span>
+            )}
+            <label className="flex items-center gap-2 text-sm text-slate-500">
+              <span className="whitespace-nowrap">Сортировка</span>
+              <select
+                value={roomSort}
+                onChange={(event) => {
+                  const option = roomSortOptions.find(
+                    ({ value }) => value === event.target.value,
+                  );
+                  if (option) setRoomSort(option.value);
+                }}
+                className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-amber-500 focus:ring-4 focus:ring-amber-500/10"
+              >
+                {roomSortOptions.map(({ value, label }) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
         </div>
 
         {isLoading ? (
@@ -609,9 +683,9 @@ export default function Home() {
               <RoomSkeleton key={index} />
             ))}
           </div>
-        ) : rooms.length ? (
+        ) : visibleRooms.length ? (
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {rooms.map((room) => (
+            {visibleRooms.map((room) => (
               <RoomCard
                 key={room.id}
                 room={room}
@@ -626,11 +700,13 @@ export default function Home() {
               <BedDouble size={30} />
             </span>
             <h3 className="mt-5 font-serif text-2xl font-semibold text-slate-950">
-              Пока нет подходящих номеров
+              {rooms.length
+                ? "Номера не найдены"
+                : "Пока нет подходящих номеров"}
             </h3>
             <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">
-              Попробуйте изменить даты поездки или параметры поиска — возможно,
-              идеальный вариант уже ждёт вас.
+              Измените поисковый запрос или параметры фильтрации — возможно,
+              подходящий вариант уже ждёт вас.
             </p>
             <button
               type="button"
