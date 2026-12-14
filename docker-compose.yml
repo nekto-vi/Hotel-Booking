@@ -22,7 +22,7 @@ services:
       JWT_SECRET: "${JWT_SECRET:-local-docker-only-change-this-secret}"
       NODE_ENV: production
       PORT: "3001"
-      FRONTEND_URL: "http://localhost:${FRONTEND_HOST_PORT:-3100}"
+      FRONTEND_URL: "${FRONTEND_URL:-http://localhost:${FRONTEND_HOST_PORT:-8989}}"
       SMTP_HOST: "${SMTP_HOST:-}"
       SMTP_PORT: "${SMTP_PORT:-587}"
       SMTP_USER: "${SMTP_USER:-}"
@@ -56,12 +56,12 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        NEXT_PUBLIC_API_URL: "http://localhost:${BACKEND_HOST_PORT:-3101}"
+        NEXT_PUBLIC_API_URL: "${NEXT_PUBLIC_API_URL:-http://localhost:${BACKEND_HOST_PORT:-3101}}"
     environment:
       NODE_ENV: production
       PORT: "3000"
     ports:
-      - "${FRONTEND_HOST_PORT:-3100}:3000"
+      - "${FRONTEND_HOST_PORT:-8989}:3000"
     depends_on:
       backend:
         condition: service_healthy

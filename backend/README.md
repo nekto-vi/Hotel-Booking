@@ -10,7 +10,7 @@
 docker compose up --build
 ```
 
-Docker запустит PostgreSQL, backend и frontend, применит миграции и добавит тестовые данные. Сайт будет доступен на `http://localhost:3100`, backend — на `http://localhost:3101`. Порты можно изменить в корневом `.env`, используя `.env.docker.example` как образец. Для остановки нажми `Ctrl+C` или выполни `docker compose down`; данные PostgreSQL сохраняются в Docker volume.
+Docker запустит PostgreSQL, backend и frontend, применит миграции и добавит тестовые данные. Сайт будет доступен на `http://localhost:8989`, backend — на `http://localhost:3101`. Порты можно изменить в корневом `.env`. Для развёртывания на сервере укажи там публичные адреса, например `FRONTEND_URL=http://<адрес-сервера>:8989` и `NEXT_PUBLIC_API_URL=http://<адрес-сервера>:3101`, затем пересобери контейнеры командой `docker compose up --build`. Убедись, что нужные порты разрешены в firewall сервера. Для остановки нажми `Ctrl+C` или выполни `docker compose down`; данные PostgreSQL сохраняются в Docker volume.
 
 Чтобы включить отправку кодов по email, скопируй `.env.docker.example` в `.env` в корне проекта и заполни SMTP-переменные. Эти локальные настройки не используются при обычном запуске через Render.
 
